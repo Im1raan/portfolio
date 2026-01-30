@@ -1,0 +1,1480 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Механическое Средневековье - 3D Платформер</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            overflow: hidden;
+            font-family: 'Arial', sans-serif;
+            background: #1a1a1a;
+        }
+        
+        #gameCanvas {
+            display: block;
+            width: 100%;
+            height: 100vh;
+        }
+        
+        #ui {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            color: white;
+            font-size: 14px;
+        }
+        
+        #hud {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            background: rgba(0, 0, 0, 0.7);
+            padding: 15px;
+            border-radius: 8px;
+            border: 2px solid #8B6F47;
+        }
+        
+        #controls {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            background: rgba(0, 0, 0, 0.7);
+            padding: 15px;
+            border-radius: 8px;
+            border: 2px solid #8B6F47;
+            max-width: 300px;
+        }
+        
+        #fps {
+            position: absolute;
+            bottom: 20px;
+            right: 20px;
+            background: rgba(0, 0, 0, 0.7);
+            padding: 10px;
+            border-radius: 5px;
+            border: 1px solid #8B6F47;
+        }
+        
+        #deathScreen {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(139, 0, 0, 0.9);
+            padding: 40px;
+            border-radius: 15px;
+            border: 3px solid #FF4444;
+            text-align: center;
+            display: none;
+            pointer-events: all;
+        }
+        
+        #deathScreen h2 {
+            font-size: 36px;
+            margin-bottom: 20px;
+            color: #FFD700;
+        }
+        
+        #deathScreen button {
+            background: #8B6F47;
+            color: white;
+            border: none;
+            padding: 15px 30px;
+            font-size: 18px;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+        
+        #deathScreen button:hover {
+            background: #A0826B;
+            transform: scale(1.05);
+        }
+        
+        #victoryScreen {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(0, 100, 0, 0.9);
+            padding: 40px;
+            border-radius: 15px;
+            border: 3px solid #44FF44;
+            text-align: center;
+            display: none;
+            pointer-events: all;
+        }
+        
+        #victoryScreen h2 {
+            font-size: 36px;
+            margin-bottom: 20px;
+            color: #FFD700;
+        }
+        
+        .health-bar {
+            width: 200px;
+            height: 20px;
+            background: #333;
+            border: 2px solid #8B6F47;
+            border-radius: 10px;
+            overflow: hidden;
+            margin-top: 10px;
+        }
+        
+        .health-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #FF4444, #FF8844);
+            transition: width 0.3s;
+        }
+        
+        .control-item {
+            margin: 5px 0;
+            padding: 5px;
+            border-bottom: 1px solid #444;
+        }
+        
+        .control-key {
+            display: inline-block;
+            background: #333;
+            padding: 3px 8px;
+            border-radius: 3px;
+            margin-right: 10px;
+            border: 1px solid #666;
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+    <canvas id="gameCanvas"></canvas>
+    
+    <div id="ui">
+        <div id="hud">
+            <div><strong>МЕХАНИЧЕСКОЕ СРЕДНЕВЕКОВЬЕ</strong></div>
+            <div style="margin-top: 10px;">Здоровье: <span id="health">100</span></div>
+            <div class="health-bar">
+                <div class="health-fill" id="healthBar" style="width: 100%"></div>
+            </div>
+            <div style="margin-top: 10px;">Зона: <span id="zone">Вход</span></div>
+        </div>
+        
+        <div id="controls">
+            <strong>УПРАВЛЕНИЕ:</strong>
+            <div class="control-item"><span class="control-key">W A S D</span> Движение</div>
+            <div class="control-item"><span class="control-key">SPACE</span> Прыжок</div>
+            <div class="control-item"><span class="control-key">SHIFT</span> Бег по стенам</div>
+            <div class="control-item"><span class="control-key">E</span> Взаимодействие</div>
+            <div class="control-item"><span class="control-key">Мышь</span> Обзор камеры</div>
+        </div>
+        
+        <div id="fps">FPS: <span id="fpsCounter">60</span></div>
+        
+        <div id="deathScreen">
+            <h2>ВЫ ПОГИБЛИ!</h2>
+            <p style="margin: 20px 0;">Механизмы не прощают ошибок...</p>
+            <button onclick="respawn()">ВОЗРОДИТЬСЯ</button>
+        </div>
+        
+        <div id="victoryScreen">
+            <h2>ПОБЕДА!</h2>
+            <p style="margin: 20px 0;">Вы запустили древний механизм!</p>
+            <p>Механическая башня оживает...</p>
+        </div>
+    </div>
+    
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script>
+        // ============ ОСНОВНЫЕ ПЕРЕМЕННЫЕ ============
+        let scene, camera, renderer;
+        let player, playerBody;
+        let keys = {};
+        let mouseMovement = { x: 0, y: 0 };
+        let isPointerLocked = false;
+        
+        // Игровые параметры
+        const gameState = {
+            health: 100,
+            maxHealth: 100,
+            isAlive: true,
+            currentZone: 'Вход',
+            checkpoints: [],
+            lastCheckpoint: null
+        };
+        
+        // Физика игрока
+        const playerState = {
+            velocity: new THREE.Vector3(),
+            isGrounded: false,
+            isOnWall: false,
+            canWallRun: false,
+            isWallRunning: false,
+            wallNormal: new THREE.Vector3(),
+            isOnChain: false,
+            currentChain: null,
+            canJump: true,
+            moveSpeed: 0.15,
+            runSpeed: 0.25,
+            jumpForce: 0.35,
+            gravity: -0.02,
+            wallRunGravity: -0.005
+        };
+        
+        // Списки объектов
+        const platforms = [];
+        const enemies = [];
+        const interactables = [];
+        const hazards = [];
+        const movingPlatforms = [];
+        
+        // FPS counter
+        let fps = 60;
+        let lastTime = performance.now();
+        let frames = 0;
+        
+        // ============ ИНИЦИАЛИЗАЦИЯ ============
+        function init() {
+            // Сцена
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x2a2a3a);
+            scene.fog = new THREE.Fog(0x2a2a3a, 50, 150);
+            
+            // Камера
+            camera = new THREE.PerspectiveCamera(
+                75,
+                window.innerWidth / window.innerHeight,
+                0.1,
+                1000
+            );
+            
+            // Рендерер
+            const canvas = document.getElementById('gameCanvas');
+            renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            
+            // Освещение
+            setupLighting();
+            
+            // Игрок
+            createPlayer();
+            
+            // Уровень
+            createLevel();
+            
+            // События
+            setupEventListeners();
+            
+            // Pointer Lock для управления мышью
+            canvas.addEventListener('click', () => {
+                canvas.requestPointerLock();
+            });
+            
+            // Старт
+            animate();
+        }
+        
+        // ============ ОСВЕЩЕНИЕ ============
+        function setupLighting() {
+            // Ambient light
+            const ambientLight = new THREE.AmbientLight(0x404060, 0.6);
+            scene.add(ambientLight);
+            
+            // Directional light (солнце)
+            const dirLight = new THREE.DirectionalLight(0xffd7a3, 0.8);
+            dirLight.position.set(30, 50, 20);
+            dirLight.castShadow = true;
+            dirLight.shadow.camera.left = -50;
+            dirLight.shadow.camera.right = 50;
+            dirLight.shadow.camera.top = 50;
+            dirLight.shadow.camera.bottom = -50;
+            dirLight.shadow.mapSize.width = 2048;
+            dirLight.shadow.mapSize.height = 2048;
+            scene.add(dirLight);
+            
+            // Point lights для атмосферы
+            const pointLight1 = new THREE.PointLight(0xff6b35, 1, 20);
+            pointLight1.position.set(10, 15, 10);
+            scene.add(pointLight1);
+            
+            const pointLight2 = new THREE.PointLight(0x4a90e2, 1, 20);
+            pointLight2.position.set(-10, 25, -10);
+            scene.add(pointLight2);
+        }
+        
+        // ============ СОЗДАНИЕ ИГРОКА ============
+        function createPlayer() {
+            // Группа игрока
+            player = new THREE.Group();
+            
+            // Тело (капсула - цилиндр + сферы)
+            const bodyGeometry = new THREE.CylinderGeometry(0.4, 0.4, 1.6, 8);
+            const bodyMaterial = new THREE.MeshStandardMaterial({ 
+                color: 0x4a7c9e,
+                roughness: 0.7,
+                metalness: 0.3
+            });
+            playerBody = new THREE.Mesh(bodyGeometry, bodyMaterial);
+            playerBody.castShadow = true;
+            player.add(playerBody);
+            
+            // Голова
+            const headGeometry = new THREE.SphereGeometry(0.3, 8, 8);
+            const headMaterial = new THREE.MeshStandardMaterial({ 
+                color: 0x6b9ac4,
+                roughness: 0.6
+            });
+            const head = new THREE.Mesh(headGeometry, headMaterial);
+            head.position.y = 1.1;
+            head.castShadow = true;
+            player.add(head);
+            
+            // Стартовая позиция
+            player.position.set(0, 3, 0);
+            scene.add(player);
+            
+            // Сохраняем чекпоинт
+            gameState.lastCheckpoint = player.position.clone();
+        }
+        
+        // ============ СОЗДАНИЕ УРОВНЯ ============
+        function createLevel() {
+            // Материалы
+            const stoneMaterial = new THREE.MeshStandardMaterial({ 
+                color: 0x6b6b5a,
+                roughness: 0.9,
+                metalness: 0.1
+            });
+            const metalMaterial = new THREE.MeshStandardMaterial({ 
+                color: 0x8B6F47,
+                roughness: 0.4,
+                metalness: 0.8
+            });
+            const woodMaterial = new THREE.MeshStandardMaterial({ 
+                color: 0x8B4513,
+                roughness: 0.8,
+                metalness: 0
+            });
+            const dangerMaterial = new THREE.MeshStandardMaterial({ 
+                color: 0xff4444,
+                emissive: 0x440000,
+                roughness: 0.5
+            });
+            
+            // ===== ЗОНА 1: ВХОД (обучение) =====
+            createPlatform(0, 0, 0, 15, 0.5, 15, stoneMaterial, 'entrance');
+            createPlatform(8, 1.5, 0, 4, 0.3, 4, stoneMaterial);
+            createPlatform(12, 3, 0, 4, 0.3, 4, stoneMaterial);
+            createPlatform(16, 4.5, 0, 6, 0.3, 6, stoneMaterial);
+            
+            // Добавляем стены для обучения wall run
+            createWall(20, 6, 0, 0.5, 4, 6, stoneMaterial);
+            createPlatform(23, 7, 0, 4, 0.3, 4, stoneMaterial);
+            
+            // ===== ЗОНА 2: НИЖНЯЯ БАШНЯ =====
+            // Основная платформа башни
+            createPlatform(25, 8, 0, 12, 0.5, 12, stoneMaterial, 'tower_base');
+            
+            // Платформы для прыжков
+            createPlatform(22, 10, -4, 3, 0.3, 3, stoneMaterial);
+            createPlatform(25, 12, 4, 3, 0.3, 3, stoneMaterial);
+            createPlatform(28, 14, -3, 3, 0.3, 3, stoneMaterial);
+            
+            // Первый враг - автоматон
+            createEnemy(25, 9, 0, 'knight', 5);
+            
+            // ===== ЗОНА 3: ЯДРО С ШЕСТЕРНЯМИ =====
+            createPlatform(30, 16, 0, 8, 0.5, 8, stoneMaterial, 'gear_core');
+            
+            // Вращающиеся шестерни-платформы
+            createGearPlatform(34, 18, 0, 3, metalMaterial);
+            createGearPlatform(38, 20, 3, 3, metalMaterial);
+            createGearPlatform(42, 22, -2, 3, metalMaterial);
+            
+            // Механическая горгулья
+            createEnemy(38, 21, 3, 'gargoyle', 8);
+            
+            // ===== ЗОНА 4: ЦЕПНОЙ СПУСК =====
+            createPlatform(45, 24, 0, 6, 0.5, 6, stoneMaterial, 'chain_area');
+            
+            // Качающиеся цепи
+            createChain(47, 28, 0);
+            createChain(50, 28, 3);
+            createChain(53, 28, -3);
+            
+            // Платформа внизу после цепей
+            createPlatform(55, 18, 0, 8, 0.5, 8, stoneMaterial);
+            
+            // Опасности - пилы
+            createHazard(52, 20, 0, 'saw');
+            createHazard(56, 20, 2, 'saw');
+            
+            // ===== ЗОНА 5: ВЕРХНЯЯ КРЕПОСТЬ =====
+            createPlatform(60, 20, 0, 15, 0.5, 15, stoneMaterial, 'fortress');
+            
+            // Поршни (движущиеся вверх-вниз)
+            createPiston(62, 21, -5, metalMaterial);
+            createPiston(64, 21, -5, metalMaterial);
+            createPiston(66, 21, -5, metalMaterial);
+            
+            // Платформы после поршней
+            createPlatform(68, 25, -5, 4, 0.3, 4, stoneMaterial);
+            createPlatform(70, 28, 0, 5, 0.3, 5, stoneMaterial);
+            
+            // Стражи-молоты
+            createHammer(65, 26, 5);
+            createHammer(67, 26, 5);
+            
+            // Баллисты
+            createEnemy(72, 29, -3, 'ballista', 0);
+            
+            // Подъёмный мост
+            createBridge(72, 28, 3, woodMaterial);
+            
+            // Рычаг для моста
+            createLever(70, 29, 0);
+            
+            // ===== ЗОНА 6: ФИНАЛЬНЫЙ МЕХАНИЗМ =====
+            createPlatform(78, 30, 0, 10, 0.5, 10, stoneMaterial, 'final');
+            
+            // Финальный рычаг
+            createFinalLever(80, 31.5, 0);
+            
+            // Декоративные элементы
+            createTowerWalls();
+            createDecorations();
+        }
+        
+        // ============ СОЗДАНИЕ ПЛАТФОРМ ============
+        function createPlatform(x, y, z, width, height, depth, material, zoneName) {
+            const geometry = new THREE.BoxGeometry(width, height, depth);
+            const platform = new THREE.Mesh(geometry, material);
+            platform.position.set(x, y, z);
+            platform.castShadow = true;
+            platform.receiveShadow = true;
+            platform.userData.isPlatform = true;
+            platform.userData.zone = zoneName || null;
+            scene.add(platform);
+            platforms.push(platform);
+            return platform;
+        }
+        
+        function createWall(x, y, z, width, height, depth, material) {
+            const geometry = new THREE.BoxGeometry(width, height, depth);
+            const wall = new THREE.Mesh(geometry, material);
+            wall.position.set(x, y, z);
+            wall.castShadow = true;
+            wall.receiveShadow = true;
+            wall.userData.isWall = true;
+            scene.add(wall);
+            platforms.push(wall);
+            return wall;
+        }
+        
+        // ============ ВРАЩАЮЩИЕСЯ ШЕСТЕРНИ ============
+        function createGearPlatform(x, y, z, radius, material) {
+            const group = new THREE.Group();
+            
+            // Основной диск шестерни
+            const diskGeometry = new THREE.CylinderGeometry(radius, radius, 0.5, 32);
+            const disk = new THREE.Mesh(diskGeometry, material);
+            disk.castShadow = true;
+            disk.receiveShadow = true;
+            group.add(disk);
+            
+            // Зубья шестерни
+            const toothGeometry = new THREE.BoxGeometry(0.5, 0.5, radius * 0.3);
+            const teethCount = 12;
+            for (let i = 0; i < teethCount; i++) {
+                const angle = (i / teethCount) * Math.PI * 2;
+                const tooth = new THREE.Mesh(toothGeometry, material);
+                tooth.position.x = Math.cos(angle) * (radius + 0.25);
+                tooth.position.z = Math.sin(angle) * (radius + 0.25);
+                tooth.rotation.y = angle;
+                tooth.castShadow = true;
+                group.add(tooth);
+            }
+            
+            group.position.set(x, y, z);
+            group.userData.isGear = true;
+            group.userData.isPlatform = true;
+            group.userData.rotationSpeed = 0.005;
+            scene.add(group);
+            platforms.push(group);
+            movingPlatforms.push(group);
+            
+            return group;
+        }
+        
+        // ============ КАЧАЮЩИЕСЯ ЦЕПИ ============
+        function createChain(x, y, z) {
+            const group = new THREE.Group();
+            const chainMaterial = new THREE.MeshStandardMaterial({ 
+                color: 0x4a4a4a,
+                roughness: 0.6,
+                metalness: 0.8
+            });
+            
+            // Точка крепления
+            const anchorGeometry = new THREE.SphereGeometry(0.3, 8, 8);
+            const anchor = new THREE.Mesh(anchorGeometry, chainMaterial);
+            anchor.position.y = 0;
+            group.add(anchor);
+            
+            // Звенья цепи
+            const linkGeometry = new THREE.TorusGeometry(0.2, 0.08, 8, 16);
+            const linkCount = 8;
+            for (let i = 0; i < linkCount; i++) {
+                const link = new THREE.Mesh(linkGeometry, chainMaterial);
+                link.position.y = -i * 0.5;
+                link.rotation.x = Math.PI / 2;
+                link.castShadow = true;
+                group.add(link);
+            }
+            
+            // Платформа на конце
+            const platformGeometry = new THREE.CylinderGeometry(0.8, 0.8, 0.3, 8);
+            const platform = new THREE.Mesh(platformGeometry, chainMaterial);
+            platform.position.y = -linkCount * 0.5;
+            platform.castShadow = true;
+            platform.receiveShadow = true;
+            group.add(platform);
+            
+            group.position.set(x, y, z);
+            group.userData.isChain = true;
+            group.userData.swingAngle = 0;
+            group.userData.swingSpeed = 0.02;
+            group.userData.swingAmount = 0.3;
+            
+            scene.add(group);
+            movingPlatforms.push(group);
+            platforms.push(group);
+            
+            return group;
+        }
+        
+        // ============ ПОРШНИ ============
+        function createPiston(x, y, z, material) {
+            const group = new THREE.Group();
+            
+            // База поршня
+            const baseGeometry = new THREE.CylinderGeometry(0.8, 1, 1, 8);
+            const base = new THREE.Mesh(baseGeometry, material);
+            base.castShadow = true;
+            group.add(base);
+            
+            // Подвижная часть
+            const pistonGeometry = new THREE.CylinderGeometry(0.6, 0.6, 3, 8);
+            const piston = new THREE.Mesh(pistonGeometry, material);
+            piston.position.y = 2;
+            piston.castShadow = true;
+            piston.receiveShadow = true;
+            group.add(piston);
+            
+            // Платформа сверху
+            const platformGeometry = new THREE.CylinderGeometry(1.2, 1.2, 0.3, 8);
+            const platform = new THREE.Mesh(platformGeometry, material);
+            platform.position.y = 3.5;
+            platform.castShadow = true;
+            platform.receiveShadow = true;
+            group.add(platform);
+            
+            group.position.set(x, y, z);
+            group.userData.isPiston = true;
+            group.userData.isPlatform = true;
+            group.userData.pistonOffset = Math.random() * Math.PI * 2;
+            group.userData.pistonSpeed = 0.02;
+            group.userData.pistonRange = 4;
+            
+            scene.add(group);
+            movingPlatforms.push(group);
+            platforms.push(group);
+            
+            return group;
+        }
+        
+        // ============ ВРАГИ ============
+        function createEnemy(x, y, z, type, patrolRange) {
+            const group = new THREE.Group();
+            let material;
+            
+            if (type === 'knight') {
+                // Автоматон-рыцарь
+                material = new THREE.MeshStandardMaterial({ 
+                    color: 0x7a5c3d,
+                    roughness: 0.5,
+                    metalness: 0.7
+                });
+                
+                // Тело
+                const bodyGeometry = new THREE.BoxGeometry(0.8, 1.5, 0.6);
+                const body = new THREE.Mesh(bodyGeometry, material);
+                body.castShadow = true;
+                group.add(body);
+                
+                // Голова
+                const headGeometry = new THREE.BoxGeometry(0.5, 0.5, 0.5);
+                const head = new THREE.Mesh(headGeometry, material);
+                head.position.y = 1;
+                head.castShadow = true;
+                group.add(head);
+                
+                // Глаза (светятся красным)
+                const eyeMaterial = new THREE.MeshStandardMaterial({ 
+                    color: 0xff0000,
+                    emissive: 0xff0000
+                });
+                const eyeGeometry = new THREE.SphereGeometry(0.08, 8, 8);
+                const leftEye = new THREE.Mesh(eyeGeometry, eyeMaterial);
+                leftEye.position.set(-0.15, 1, 0.26);
+                group.add(leftEye);
+                const rightEye = new THREE.Mesh(eyeGeometry, eyeMaterial);
+                rightEye.position.set(0.15, 1, 0.26);
+                group.add(rightEye);
+                
+            } else if (type === 'gargoyle') {
+                // Механическая горгулья
+                material = new THREE.MeshStandardMaterial({ 
+                    color: 0x4a4a5a,
+                    roughness: 0.4,
+                    metalness: 0.9
+                });
+                
+                const bodyGeometry = new THREE.ConeGeometry(0.6, 1.2, 8);
+                const body = new THREE.Mesh(bodyGeometry, material);
+                body.rotation.x = Math.PI;
+                body.castShadow = true;
+                group.add(body);
+                
+                // Крылья
+                const wingGeometry = new THREE.BoxGeometry(1.5, 0.1, 0.8);
+                const wings = new THREE.Mesh(wingGeometry, material);
+                wings.position.y = 0.3;
+                wings.castShadow = true;
+                group.add(wings);
+                
+            } else if (type === 'ballista') {
+                // Баллиста
+                material = new THREE.MeshStandardMaterial({ 
+                    color: 0x6b4423,
+                    roughness: 0.8
+                });
+                
+                const baseGeometry = new THREE.BoxGeometry(1, 0.5, 1);
+                const base = new THREE.Mesh(baseGeometry, material);
+                group.add(base);
+                
+                const barrelGeometry = new THREE.CylinderGeometry(0.2, 0.2, 1.5, 8);
+                const barrel = new THREE.Mesh(barrelGeometry, material);
+                barrel.rotation.z = Math.PI / 2;
+                barrel.position.set(0.75, 0.3, 0);
+                barrel.castShadow = true;
+                group.add(barrel);
+            }
+            
+            group.position.set(x, y, z);
+            group.userData.isEnemy = true;
+            group.userData.type = type;
+            group.userData.health = 3;
+            group.userData.patrolRange = patrolRange;
+            group.userData.patrolCenter = x;
+            group.userData.patrolDirection = 1;
+            group.userData.detectionRange = 10;
+            group.userData.damage = 20;
+            group.userData.lastAttackTime = 0;
+            
+            scene.add(group);
+            enemies.push(group);
+            
+            return group;
+        }
+        
+        // ============ ОПАСНОСТИ ============
+        function createHazard(x, y, z, type) {
+            const group = new THREE.Group();
+            const dangerMaterial = new THREE.MeshStandardMaterial({ 
+                color: 0xff4444,
+                emissive: 0x440000,
+                roughness: 0.5,
+                metalness: 0.8
+            });
+            
+            if (type === 'saw') {
+                // Вращающаяся пила
+                const diskGeometry = new THREE.CylinderGeometry(1, 1, 0.2, 32);
+                const disk = new THREE.Mesh(diskGeometry, dangerMaterial);
+                disk.rotation.x = Math.PI / 2;
+                disk.castShadow = true;
+                group.add(disk);
+                
+                // Зубья
+                const toothGeometry = new THREE.BoxGeometry(0.3, 0.3, 0.5);
+                for (let i = 0; i < 16; i++) {
+                    const angle = (i / 16) * Math.PI * 2;
+                    const tooth = new THREE.Mesh(toothGeometry, dangerMaterial);
+                    tooth.position.x = Math.cos(angle) * 1.1;
+                    tooth.position.y = Math.sin(angle) * 1.1;
+                    tooth.rotation.z = angle;
+                    group.add(tooth);
+                }
+                
+                group.userData.rotationSpeed = 0.1;
+            }
+            
+            group.position.set(x, y, z);
+            group.userData.isHazard = true;
+            group.userData.damage = 30;
+            
+            scene.add(group);
+            hazards.push(group);
+            
+            return group;
+        }
+        
+        // ============ СТРАЖИ-МОЛОТЫ ============
+        function createHammer(x, y, z) {
+            const group = new THREE.Group();
+            const metalMaterial = new THREE.MeshStandardMaterial({ 
+                color: 0x5a5a5a,
+                roughness: 0.4,
+                metalness: 0.9
+            });
+            
+            // Рукоять
+            const handleGeometry = new THREE.CylinderGeometry(0.2, 0.2, 3, 8);
+            const handle = new THREE.Mesh(handleGeometry, metalMaterial);
+            handle.position.y = -1.5;
+            handle.castShadow = true;
+            group.add(handle);
+            
+            // Молот
+            const hammerGeometry = new THREE.BoxGeometry(1.5, 1, 1);
+            const hammer = new THREE.Mesh(hammerGeometry, metalMaterial);
+            hammer.position.y = -3;
+            hammer.castShadow = true;
+            group.add(hammer);
+            
+            group.position.set(x, y, z);
+            group.userData.isHammer = true;
+            group.userData.isHazard = true;
+            group.userData.swingAngle = 0;
+            group.userData.swingSpeed = 0.03;
+            group.userData.damage = 40;
+            
+            scene.add(group);
+            hazards.push(group);
+            movingPlatforms.push(group);
+            
+            return group;
+        }
+        
+        // ============ МОСТЫ И РЫЧАГИ ============
+        function createBridge(x, y, z, material) {
+            const geometry = new THREE.BoxGeometry(6, 0.3, 3);
+            const bridge = new THREE.Mesh(geometry, material);
+            bridge.position.set(x, y - 5, z);
+            bridge.rotation.z = Math.PI / 2;
+            bridge.castShadow = true;
+            bridge.receiveShadow = true;
+            bridge.userData.isBridge = true;
+            bridge.userData.isPlatform = true;
+            bridge.userData.isRaised = true;
+            bridge.userData.targetY = y;
+            bridge.userData.lowerY = y - 5;
+            
+            scene.add(bridge);
+            platforms.push(bridge);
+            interactables.push(bridge);
+            
+            return bridge;
+        }
+        
+        function createLever(x, y, z) {
+            const group = new THREE.Group();
+            const metalMaterial = new THREE.MeshStandardMaterial({ 
+                color: 0xc97a3d,
+                roughness: 0.5,
+                metalness: 0.6
+            });
+            
+            // База
+            const baseGeometry = new THREE.CylinderGeometry(0.3, 0.4, 0.5, 8);
+            const base = new THREE.Mesh(baseGeometry, metalMaterial);
+            base.castShadow = true;
+            group.add(base);
+            
+            // Рычаг
+            const leverGeometry = new THREE.CylinderGeometry(0.1, 0.1, 1.5, 8);
+            const lever = new THREE.Mesh(leverGeometry, metalMaterial);
+            lever.position.y = 0.75;
+            lever.rotation.z = 0.5;
+            lever.castShadow = true;
+            group.add(lever);
+            
+            group.position.set(x, y, z);
+            group.userData.isLever = true;
+            group.userData.isActivated = false;
+            group.userData.leverMesh = lever;
+            
+            scene.add(group);
+            interactables.push(group);
+            
+            return group;
+        }
+        
+        function createFinalLever(x, y, z) {
+            const group = new THREE.Group();
+            const goldMaterial = new THREE.MeshStandardMaterial({ 
+                color: 0xFFD700,
+                roughness: 0.3,
+                metalness: 0.9,
+                emissive: 0x443300
+            });
+            
+            // База с сиянием
+            const baseGeometry = new THREE.CylinderGeometry(0.5, 0.6, 0.8, 16);
+            const base = new THREE.Mesh(baseGeometry, goldMaterial);
+            base.castShadow = true;
+            group.add(base);
+            
+            // Рычаг
+            const leverGeometry = new THREE.CylinderGeometry(0.15, 0.15, 2, 16);
+            const lever = new THREE.Mesh(leverGeometry, goldMaterial);
+            lever.position.y = 1;
+            lever.rotation.z = 0.5;
+            lever.castShadow = true;
+            group.add(lever);
+            
+            // Световой маркер
+            const light = new THREE.PointLight(0xFFD700, 2, 10);
+            light.position.y = 1;
+            group.add(light);
+            
+            group.position.set(x, y, z);
+            group.userData.isFinalLever = true;
+            group.userData.isActivated = false;
+            group.userData.leverMesh = lever;
+            
+            scene.add(group);
+            interactables.push(group);
+            
+            return group;
+        }
+        
+        // ============ ДЕКОРАЦИИ ============
+        function createTowerWalls() {
+            const wallMaterial = new THREE.MeshStandardMaterial({ 
+                color: 0x4a4a4a,
+                roughness: 0.9,
+                metalness: 0.2
+            });
+            
+            // Стены башни создают вертикальную структуру
+            for (let h = 0; h < 40; h += 10) {
+                // Левая стена
+                const leftWall = createPlatform(-8, h + 5, 0, 1, 10, 80, wallMaterial);
+                // Правая стена
+                const rightWall = createPlatform(88, h + 5, 0, 1, 10, 80, wallMaterial);
+                // Задняя стена
+                const backWall = createPlatform(40, h + 5, -15, 80, 10, 1, wallMaterial);
+            }
+        }
+        
+        function createDecorations() {
+            // Добавляем декоративные элементы для атмосферы
+            const pipeMaterial = new THREE.MeshStandardMaterial({ 
+                color: 0x6b5a3d,
+                roughness: 0.6,
+                metalness: 0.5
+            });
+            
+            // Трубы на стенах
+            for (let i = 0; i < 10; i++) {
+                const pipeGeometry = new THREE.CylinderGeometry(0.2, 0.2, 5, 8);
+                const pipe = new THREE.Mesh(pipeGeometry, pipeMaterial);
+                pipe.position.set(
+                    -7,
+                    Math.random() * 30 + 5,
+                    Math.random() * 60 - 10
+                );
+                pipe.castShadow = true;
+                scene.add(pipe);
+            }
+        }
+        
+        // ============ ОБРАБОТКА СОБЫТИЙ ============
+        function setupEventListeners() {
+            // Клавиатура
+            document.addEventListener('keydown', (e) => {
+                keys[e.code] = true;
+                
+                // Взаимодействие (E)
+                if (e.code === 'KeyE') {
+                    interact();
+                }
+            });
+            
+            document.addEventListener('keyup', (e) => {
+                keys[e.code] = false;
+            });
+            
+            // Мышь
+            document.addEventListener('pointerlockchange', () => {
+                isPointerLocked = document.pointerLockElement === document.getElementById('gameCanvas');
+            });
+            
+            document.addEventListener('mousemove', (e) => {
+                if (isPointerLocked) {
+                    mouseMovement.x += e.movementX * 0.002;
+                    mouseMovement.y += e.movementY * 0.002;
+                    mouseMovement.y = Math.max(-Math.PI / 3, Math.min(Math.PI / 3, mouseMovement.y));
+                }
+            });
+            
+            // Ресайз окна
+            window.addEventListener('resize', () => {
+                camera.aspect = window.innerWidth / window.innerHeight;
+                camera.updateProjectionMatrix();
+                renderer.setSize(window.innerWidth, window.innerHeight);
+            });
+        }
+        
+        // ============ ВЗАИМОДЕЙСТВИЕ ============
+        function interact() {
+            // Проверяем близость к интерактивным объектам
+            for (let obj of interactables) {
+                const distance = player.position.distanceTo(obj.position);
+                
+                if (distance < 3) {
+                    if (obj.userData.isLever && !obj.userData.isActivated) {
+                        // Активируем рычаг
+                        obj.userData.isActivated = true;
+                        obj.userData.leverMesh.rotation.z = -0.5;
+                        
+                        // Находим мост и опускаем его
+                        const bridge = interactables.find(i => i.userData.isBridge);
+                        if (bridge && bridge.userData.isRaised) {
+                            bridge.userData.isRaised = false;
+                        }
+                        
+                        playSound('lever');
+                    }
+                    
+                    if (obj.userData.isFinalLever && !obj.userData.isActivated) {
+                        // Финальный рычаг - победа!
+                        obj.userData.isActivated = true;
+                        obj.userData.leverMesh.rotation.z = -0.5;
+                        victory();
+                    }
+                }
+            }
+        }
+        
+        // ============ ОБНОВЛЕНИЕ ИГРЫ ============
+        function updateGame(delta) {
+            if (!gameState.isAlive) return;
+            
+            // Обновление игрока
+            updatePlayer(delta);
+            
+            // Обновление движущихся платформ
+            updateMovingPlatforms(delta);
+            
+            // Обновление врагов
+            updateEnemies(delta);
+            
+            // Обновление опасностей
+            updateHazards(delta);
+            
+            // Обновление моста
+            updateBridge(delta);
+            
+            // Обновление камеры
+            updateCamera();
+            
+            // Проверка зон
+            updateZone();
+            
+            // Проверка падения
+            if (player.position.y < -10) {
+                takeDamage(100);
+            }
+        }
+        
+        // ============ ОБНОВЛЕНИЕ ИГРОКА ============
+        function updatePlayer(delta) {
+            // Проверка земли
+            checkGrounded();
+            
+            // Проверка стены
+            checkWall();
+            
+            // Проверка цепи
+            checkChain();
+            
+            // Движение
+            const moveDirection = new THREE.Vector3();
+            const forward = new THREE.Vector3(0, 0, -1).applyEuler(new THREE.Euler(0, mouseMovement.x, 0));
+            const right = new THREE.Vector3(1, 0, 0).applyEuler(new THREE.Euler(0, mouseMovement.x, 0));
+            
+            if (keys['KeyW']) moveDirection.add(forward);
+            if (keys['KeyS']) moveDirection.sub(forward);
+            if (keys['KeyD']) moveDirection.add(right);
+            if (keys['KeyA']) moveDirection.sub(right);
+            
+            moveDirection.normalize();
+            
+            const currentSpeed = playerState.moveSpeed;
+            
+            // Применяем движение
+            if (playerState.isWallRunning) {
+                // Wall run
+                const wallRunDirection = new THREE.Vector3().crossVectors(playerState.wallNormal, new THREE.Vector3(0, 1, 0));
+                if (keys['KeyW']) {
+                    playerState.velocity.x = wallRunDirection.x * currentSpeed * 1.5;
+                    playerState.velocity.z = wallRunDirection.z * currentSpeed * 1.5;
+                }
+                playerState.velocity.y += playerState.wallRunGravity;
+            } else if (playerState.isOnChain) {
+                // На цепи - скольжение вниз
+                playerState.velocity.y = -0.05;
+                playerState.velocity.x *= 0.9;
+                playerState.velocity.z *= 0.9;
+            } else {
+                // Обычное движение
+                playerState.velocity.x = moveDirection.x * currentSpeed;
+                playerState.velocity.z = moveDirection.z * currentSpeed;
+                
+                // Гравитация
+                if (!playerState.isGrounded) {
+                    playerState.velocity.y += playerState.gravity;
+                } else {
+                    if (playerState.velocity.y < 0) {
+                        playerState.velocity.y = 0;
+                    }
+                }
+            }
+            
+            // Прыжок
+            if (keys['Space'] && playerState.canJump) {
+                if (playerState.isGrounded || playerState.isWallRunning || playerState.isOnChain) {
+                    playerState.velocity.y = playerState.jumpForce;
+                    if (playerState.isWallRunning) {
+                        // Отталкиваемся от стены
+                        playerState.velocity.x += playerState.wallNormal.x * 0.2;
+                        playerState.velocity.z += playerState.wallNormal.z * 0.2;
+                    }
+                    playerState.canJump = false;
+                    playSound('jump');
+                }
+            }
+            
+            if (!keys['Space']) {
+                playerState.canJump = true;
+            }
+            
+            // Wall run
+            if (keys['ShiftLeft'] && playerState.isOnWall && !playerState.isGrounded && keys['KeyW']) {
+                playerState.isWallRunning = true;
+            } else {
+                playerState.isWallRunning = false;
+            }
+            
+            // Ограничение скорости падения
+            playerState.velocity.y = Math.max(playerState.velocity.y, -0.8);
+            
+            // Применяем скорость
+            player.position.add(playerState.velocity);
+            
+            // Анимация наклона тела
+            if (playerState.isGrounded) {
+                if (moveDirection.length() > 0) {
+                    playerBody.rotation.z = Math.sin(Date.now() * 0.01) * 0.1;
+                } else {
+                    playerBody.rotation.z *= 0.9;
+                }
+            } else {
+                playerBody.rotation.x = -playerState.velocity.y * 0.5;
+            }
+            
+            // Поворот игрока
+            if (moveDirection.length() > 0) {
+                const targetRotation = Math.atan2(moveDirection.x, moveDirection.z);
+                player.rotation.y = targetRotation;
+            }
+        }
+        
+        // ============ ПРОВЕРКИ КОЛЛИЗИЙ ============
+        function checkGrounded() {
+            playerState.isGrounded = false;
+            
+            const rayOrigin = player.position.clone();
+            const rayDirection = new THREE.Vector3(0, -1, 0);
+            const raycaster = new THREE.Raycaster(rayOrigin, rayDirection);
+            
+            const intersects = raycaster.intersectObjects(platforms, true);
+            
+            if (intersects.length > 0 && intersects[0].distance < 1.2) {
+                playerState.isGrounded = true;
+                
+                // Если на движущейся платформе, двигаемся вместе с ней
+                const platform = intersects[0].object.parent || intersects[0].object;
+                if (platform.userData.isGear) {
+                    // Вращение вместе с шестерней
+                    const angle = platform.userData.rotationSpeed;
+                    const radius = player.position.distanceTo(new THREE.Vector3(platform.position.x, player.position.y, platform.position.z));
+                    const currentAngle = Math.atan2(player.position.z - platform.position.z, player.position.x - platform.position.x);
+                    const newAngle = currentAngle + angle;
+                    player.position.x = platform.position.x + Math.cos(newAngle) * radius;
+                    player.position.z = platform.position.z + Math.sin(newAngle) * radius;
+                }
+            }
+        }
+        
+        function checkWall() {
+            playerState.isOnWall = false;
+            
+            const directions = [
+                new THREE.Vector3(1, 0, 0),
+                new THREE.Vector3(-1, 0, 0),
+                new THREE.Vector3(0, 0, 1),
+                new THREE.Vector3(0, 0, -1)
+            ];
+            
+            for (let dir of directions) {
+                const raycaster = new THREE.Raycaster(player.position, dir);
+                const intersects = raycaster.intersectObjects(platforms, true);
+                
+                if (intersects.length > 0 && intersects[0].distance < 0.8) {
+                    playerState.isOnWall = true;
+                    playerState.wallNormal = dir.clone().negate();
+                    break;
+                }
+            }
+        }
+        
+        function checkChain() {
+            playerState.isOnChain = false;
+            
+            for (let chain of movingPlatforms.filter(p => p.userData.isChain)) {
+                const distance = player.position.distanceTo(chain.position);
+                if (distance < 2 && Math.abs(player.position.y - chain.position.y) < 5) {
+                    playerState.isOnChain = true;
+                    playerState.currentChain = chain;
+                    // Выравниваем позицию к центру цепи
+                    player.position.x += (chain.position.x - player.position.x) * 0.1;
+                    player.position.z += (chain.position.z - player.position.z) * 0.1;
+                    break;
+                }
+            }
+        }
+        
+        // ============ ОБНОВЛЕНИЕ ДВИЖУЩИХСЯ ПЛАТФОРМ ============
+        function updateMovingPlatforms(delta) {
+            for (let platform of movingPlatforms) {
+                if (platform.userData.isGear) {
+                    // Вращение шестерни
+                    platform.rotation.y += platform.userData.rotationSpeed;
+                }
+                
+                if (platform.userData.isChain) {
+                    // Качание цепи
+                    platform.userData.swingAngle += platform.userData.swingSpeed;
+                    platform.rotation.z = Math.sin(platform.userData.swingAngle) * platform.userData.swingAmount;
+                }
+                
+                if (platform.userData.isPiston) {
+                    // Движение поршня
+                    const offset = Math.sin(Date.now() * platform.userData.pistonSpeed + platform.userData.pistonOffset);
+                    platform.position.y = platform.position.y - (platform.userData.lastOffset || 0) + offset * platform.userData.pistonRange;
+                    platform.userData.lastOffset = offset * platform.userData.pistonRange;
+                }
+                
+                if (platform.userData.isHammer) {
+                    // Качание молота
+                    platform.userData.swingAngle += platform.userData.swingSpeed;
+                    platform.rotation.z = Math.sin(platform.userData.swingAngle) * Math.PI / 3;
+                }
+            }
+        }
+        
+        // ============ ОБНОВЛЕНИЕ ВРАГОВ ============
+        function updateEnemies(delta) {
+            for (let enemy of enemies) {
+                if (enemy.userData.type === 'knight') {
+                    // Патрулирование
+                    enemy.position.x += enemy.userData.patrolDirection * 0.02;
+                    
+                    if (Math.abs(enemy.position.x - enemy.userData.patrolCenter) > enemy.userData.patrolRange) {
+                        enemy.userData.patrolDirection *= -1;
+                        enemy.rotation.y += Math.PI;
+                    }
+                    
+                    // Проверка игрока
+                    const distanceToPlayer = enemy.position.distanceTo(player.position);
+                    if (distanceToPlayer < enemy.userData.detectionRange) {
+                        // Поворачиваемся к игроку
+                        const angle = Math.atan2(
+                            player.position.x - enemy.position.x,
+                            player.position.z - enemy.position.z
+                        );
+                        enemy.rotation.y = angle;
+                        
+                        // Атака при близости
+                        if (distanceToPlayer < 2 && Date.now() - enemy.userData.lastAttackTime > 1000) {
+                            takeDamage(enemy.userData.damage);
+                            enemy.userData.lastAttackTime = Date.now();
+                        }
+                    }
+                    
+                } else if (enemy.userData.type === 'gargoyle') {
+                    // Полёт по кругу
+                    const angle = Date.now() * 0.001;
+                    const radius = enemy.userData.patrolRange;
+                    enemy.position.x = enemy.userData.patrolCenter + Math.cos(angle) * radius;
+                    enemy.position.z = enemy.position.z + Math.sin(angle) * 0.02;
+                    
+                    // Проверка столкновения с игроком
+                    const distanceToPlayer = enemy.position.distanceTo(player.position);
+                    if (distanceToPlayer < 1.5 && Date.now() - enemy.userData.lastAttackTime > 1500) {
+                        takeDamage(enemy.userData.damage);
+                        enemy.userData.lastAttackTime = Date.now();
+                    }
+                    
+                } else if (enemy.userData.type === 'ballista') {
+                    // Поворот к игроку
+                    const angle = Math.atan2(
+                        player.position.x - enemy.position.x,
+                        player.position.z - enemy.position.z
+                    );
+                    enemy.rotation.y = angle;
+                }
+            }
+        }
+        
+        // ============ ОБНОВЛЕНИЕ ОПАСНОСТЕЙ ============
+        function updateHazards(delta) {
+            for (let hazard of hazards) {
+                if (hazard.userData.rotationSpeed) {
+                    hazard.rotation.z += hazard.userData.rotationSpeed;
+                }
+                
+                // Проверка столкновения с игроком
+                const distance = hazard.position.distanceTo(player.position);
+                if (distance < 1.5) {
+                    takeDamage(hazard.userData.damage);
+                }
+            }
+        }
+        
+        // ============ ОБНОВЛЕНИЕ МОСТА ============
+        function updateBridge(delta) {
+            const bridge = interactables.find(i => i.userData.isBridge);
+            if (bridge) {
+                if (!bridge.userData.isRaised) {
+                    // Опускаем мост
+                    if (bridge.position.y < bridge.userData.targetY) {
+                        bridge.position.y += 0.05;
+                        bridge.rotation.z -= 0.02;
+                        if (bridge.rotation.z < 0) bridge.rotation.z = 0;
+                    }
+                }
+            }
+        }
+        
+        // ============ ОБНОВЛЕНИЕ КАМЕРЫ ============
+        function updateCamera() {
+            // Позиция камеры за игроком
+            const cameraOffset = new THREE.Vector3(0, 3, 8);
+            const rotatedOffset = cameraOffset.applyEuler(new THREE.Euler(mouseMovement.y, mouseMovement.x, 0));
+            
+            camera.position.copy(player.position).add(rotatedOffset);
+            
+            // Смотрим на игрока с небольшим смещением вперёд
+            const lookAtTarget = player.position.clone();
+            lookAtTarget.y += 1;
+            const forward = new THREE.Vector3(0, 0, -3).applyEuler(new THREE.Euler(0, mouseMovement.x, 0));
+            lookAtTarget.add(forward);
+            
+            camera.lookAt(lookAtTarget);
+        }
+        
+        // ============ ОБНОВЛЕНИЕ ЗОНЫ ============
+        function updateZone() {
+            for (let platform of platforms) {
+                if (platform.userData.zone) {
+                    const distance = player.position.distanceTo(platform.position);
+                    if (distance < 10 && gameState.currentZone !== platform.userData.zone) {
+                        gameState.currentZone = getZoneName(platform.userData.zone);
+                        document.getElementById('zone').textContent = gameState.currentZone;
+                        
+                        // Сохраняем чекпоинт
+                        gameState.lastCheckpoint = platform.position.clone();
+                        gameState.lastCheckpoint.y += 3;
+                    }
+                }
+            }
+        }
+        
+        function getZoneName(zone) {
+            const zoneNames = {
+                'entrance': 'Вход',
+                'tower_base': 'Нижняя Башня',
+                'gear_core': 'Ядро Шестерён',
+                'chain_area': 'Цепной Спуск',
+                'fortress': 'Верхняя Крепость',
+                'final': 'Финальный Механизм'
+            };
+            return zoneNames[zone] || 'Неизвестная Зона';
+        }
+        
+        // ============ УРОН И СМЕРТЬ ============
+        function takeDamage(amount) {
+            if (!gameState.isAlive) return;
+            
+            gameState.health = Math.max(0, gameState.health - amount);
+            updateHUD();
+            
+            // Визуальный эффект
+            playerBody.material.emissive.setHex(0xff0000);
+            setTimeout(() => {
+                playerBody.material.emissive.setHex(0x000000);
+            }, 200);
+            
+            if (gameState.health <= 0) {
+                die();
+            }
+            
+            playSound('hit');
+        }
+        
+        function die() {
+            gameState.isAlive = false;
+            document.getElementById('deathScreen').style.display = 'block';
+            playSound('death');
+        }
+        
+        function respawn() {
+            gameState.health = gameState.maxHealth;
+            gameState.isAlive = true;
+            
+            // Возвращаемся к последнему чекпоинту
+            if (gameState.lastCheckpoint) {
+                player.position.copy(gameState.lastCheckpoint);
+            }
+            
+            playerState.velocity.set(0, 0, 0);
+            
+            document.getElementById('deathScreen').style.display = 'none';
+            updateHUD();
+        }
+        
+        function victory() {
+            document.getElementById('victoryScreen').style.display = 'block';
+            
+            // Анимация победы - вся башня начинает светиться и вращаться
+            for (let platform of movingPlatforms) {
+                if (platform.userData.isGear) {
+                    platform.userData.rotationSpeed *= 3;
+                }
+            }
+            
+            playSound('victory');
+        }
+        
+        // ============ ОБНОВЛЕНИЕ HUD ============
+        function updateHUD() {
+            document.getElementById('health').textContent = gameState.health;
+            const healthPercent = (gameState.health / gameState.maxHealth) * 100;
+            document.getElementById('healthBar').style.width = healthPercent + '%';
+        }
+        
+        // ============ ЗВУКИ (простой синтез) ============
+        function playSound(type) {
+            try {
+                const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+                const oscillator = audioContext.createOscillator();
+                const gainNode = audioContext.createGain();
+                
+                oscillator.connect(gainNode);
+                gainNode.connect(audioContext.destination);
+                
+                switch(type) {
+                    case 'jump':
+                        oscillator.frequency.value = 400;
+                        gainNode.gain.setValueAtTime(0.3, audioContext.currentTime);
+                        gainNode.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + 0.2);
+                        oscillator.start(audioContext.currentTime);
+                        oscillator.stop(audioContext.currentTime + 0.2);
+                        break;
+                    case 'hit':
+                        oscillator.frequency.value = 200;
+                        gainNode.gain.setValueAtTime(0.4, audioContext.currentTime);
+                        gainNode.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + 0.15);
+                        oscillator.start(audioContext.currentTime);
+                        oscillator.stop(audioContext.currentTime + 0.15);
+                        break;
+                    case 'death':
+                        oscillator.frequency.value = 150;
+                        gainNode.gain.setValueAtTime(0.5, audioContext.currentTime);
+                        gainNode.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + 0.5);
+                        oscillator.start(audioContext.currentTime);
+                        oscillator.stop(audioContext.currentTime + 0.5);
+                        break;
+                    case 'lever':
+                        oscillator.frequency.value = 600;
+                        gainNode.gain.setValueAtTime(0.3, audioContext.currentTime);
+                        gainNode.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + 0.3);
+                        oscillator.start(audioContext.currentTime);
+                        oscillator.stop(audioContext.currentTime + 0.3);
+                        break;
+                    case 'victory':
+                        oscillator.frequency.value = 800;
+                        gainNode.gain.setValueAtTime(0.4, audioContext.currentTime);
+                        gainNode.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + 1);
+                        oscillator.start(audioContext.currentTime);
+                        oscillator.stop(audioContext.currentTime + 1);
+                        break;
+                }
+            } catch (e) {
+                // Браузер не поддерживает Web Audio API
+            }
+        }
+        
+        // ============ ГЛАВНЫЙ ЦИКЛ ============
+        function animate() {
+            requestAnimationFrame(animate);
+            
+            const currentTime = performance.now();
+            const delta = (currentTime - lastTime) / 1000;
+            lastTime = currentTime;
+            
+            // Обновление игры
+            updateGame(delta);
+            
+            // Рендер
+            renderer.render(scene, camera);
+            
+            // FPS counter
+            frames++;
+            if (currentTime % 1000 < 16) {
+                fps = frames;
+                frames = 0;
+                document.getElementById('fpsCounter').textContent = fps;
+            }
+        }
+        
+        // ============ СТАРТ ИГРЫ ============
+        window.addEventListener('load', init);
+    </script>
+</body>
+</html>
